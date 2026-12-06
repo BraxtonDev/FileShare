@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BradOS</title>
+<meta name="theme-color" content="#0b1f3a">
+<style>
+html,body{margin:0;height:100%;font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#f4f6fa;-webkit-font-smoothing:antialiased}
+body{display:grid;place-items:center;background:radial-gradient(1100px 700px at 88% -12%,rgba(201,162,77,.17),transparent 62%),radial-gradient(900px 700px at -10% 112%,rgba(41,84,150,.45),transparent 62%),linear-gradient(180deg,#0b1f3a,#071730)}
+.card{text-align:center;padding:32px 36px;border-radius:16px;background:#0d1f3c;border:1px solid rgba(255,255,255,.08);box-shadow:0 24px 60px rgba(2,8,20,.55)}
+.mark{display:inline-grid;place-items:center;width:52px;height:52px;border-radius:24%;background:linear-gradient(160deg,#173764,#0b1f3a);border:1px solid rgba(201,162,77,.6);color:#c9a24d;font-weight:700;font-size:26px}
+h1{margin:14px 0 4px;font-size:24px;font-weight:650;letter-spacing:-.03em}
+h1 b{color:#c9a24d;font-weight:650}
+p{margin:0 0 20px;color:#8f9db5;font-size:14px}
+a{display:inline-block;padding:10px 22px;border-radius:8px;background:#c9a24d;color:#0b1f3a;font-weight:600;font-size:14px;text-decoration:none}
+a:hover{background:#dcb766}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="mark">B</div>
+  <h1>Brad<b>OS</b></h1>
+  <p>Opening BradOS…</p>
+  <a id="go">Open BradOS</a>
+</div>
+<script>
+// CONFIG ----
+const SITE_URL = 'https://braxtondev.github.io/BradOSPublic/'; // <-- change me! the BradOS sign-in page
+// ------
+document.getElementById('go').href = SITE_URL;
+setTimeout(() => location.replace(SITE_URL), 400);
+</script>
+</body>
+</html>
