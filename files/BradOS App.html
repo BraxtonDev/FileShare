@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BradOS</title>
+<meta name="theme-color" content="#0b1f3a">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css">
+<style id="loader-css">
+:root{--surface:#0d1f3c;--field:rgba(255,255,255,.045);--hover:rgba(255,255,255,.055);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);--text:#f4f6fa;--muted:#8f9db5;--gold:#c9a24d;--gold2:#dcb766;--on-gold:#0b1f3a;--bad:#ef5b5b;--good:#3ecf8e;--shadow:0 24px 60px rgba(2,8,20,.55),0 2px 8px rgba(2,8,20,.3);--font:'Inter Variable','Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+body.light{--surface:#fff;--field:#f6f8fb;--hover:rgba(11,31,58,.05);--line:rgba(11,31,58,.09);--line2:rgba(11,31,58,.16);--text:#0b1f3a;--muted:#5b6a83;--shadow:0 24px 60px rgba(11,31,58,.16),0 2px 8px rgba(11,31,58,.08)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#06132a;color:var(--text);font-family:var(--font);font-size:14px;letter-spacing:-.006em;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer}
+h2{letter-spacing:-.02em;font-weight:600}
+#wall{position:fixed;inset:0;background:#0b1f3a}
+#boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:30px;padding:28px 20px;overflow:auto}
+#boot>.boot-clock{margin-top:auto}
+#boot>#boot-card{margin-bottom:auto}
+.boot-clock{text-align:center;color:#fff}
+body.wall-light .boot-clock{color:#0b1f3a}
+.bc-time{font-size:clamp(56px,8vw,84px);font-weight:300;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.bc-date{font-size:15px;opacity:.75;margin-top:8px}
+.auth{width:min(380px,94vw);padding:28px;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.auth-head{display:flex;align-items:center;gap:11px;margin-bottom:22px}
+.auth h2{margin:0 0 6px;font-size:18px}
+.auth p{margin:0 0 4px;color:var(--muted);font-size:13.5px;line-height:1.5}
+.auth .steps{font-size:12.5px;color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:10px 12px 10px 30px;margin:12px 0 2px;line-height:1.55}
+.auth-foot{font-size:12px;color:rgba(255,255,255,.55);text-align:center;margin-top:16px}
+body.wall-light .auth-foot{color:var(--muted)}
+.mark{display:inline-grid;place-items:center;border-radius:24%;background:linear-gradient(160deg,#173764,#0b1f3a);border:1px solid rgba(201,162,77,.6);color:var(--gold);font-weight:700;flex:none;letter-spacing:-.04em;width:36px;height:36px;font-size:18px}
+.word{font-weight:650;letter-spacing:-.03em;font-size:20px;white-space:nowrap}
+.word b{color:var(--gold);font-weight:650}
+.btn{height:34px;border:1px solid var(--line2);background:transparent;padding:0 14px;border-radius:8px;font-weight:500;font-size:13.5px;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn:hover{background:var(--hover)}
+.btn:disabled{opacity:.6;cursor:default}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:var(--on-gold);font-weight:600;width:100%;margin-top:18px;height:40px}
+.btn.primary:hover{background:var(--gold2)}
+.btn.ghost{border-color:transparent;width:100%;margin-top:6px}
+.field{width:100%;height:36px;background:var(--field);border:1px solid var(--line2);border-radius:8px;padding:0 12px;outline:none}
+.field:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,162,77,.18)}
+.lbl{display:block;font-size:12.5px;color:var(--muted);margin:14px 0 6px;font-weight:500}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;margin:14px 0;cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--gold);margin:2px 0 0}
+.err{color:var(--bad);font-size:13px;margin-top:10px}
+.err:empty{display:none}
+.note{color:var(--good);font-size:13px;margin-top:10px}
+.loading{display:flex;justify-content:center;align-items:center;gap:12px;padding:8px 0 2px;color:var(--muted)}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--gold);animation:spin .7s linear infinite;display:inline-block;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="wall"></div>
+<div id="boot">
+  <div class="boot-clock"><div class="bc-time" data-clock="time"></div><div class="bc-date" data-clock="date"></div></div>
+  <div id="boot-card"></div>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  // CONFIG ----
+  const CONFIG = {
+    PUBLIC_REPO: 'BraxtonDev/BradOSPublic',  // <-- change me! this repo: the sign-in page + the encrypted vault (public, GitHub Pages)
+    PRIVATE_REPO: 'BraxtonDev/BradOS',       // <-- change me! private repo holding BradOS itself + everyone's data
+    OS_FILE: 'brados.html',                  // <-- change me! where the BradOS file sits inside the private repo
+    VAULT_DIR: 'brados',                     // folder in this repo for the vault + sign-in files
+    KDF_ITER: 250000,                        // password hashing rounds (higher = harder to crack, slower to sign in)
+    SITE_URL: 'https://braxtondev.github.io/BradOSPublic/', // <-- change me! this page's web address (plays YouTube for copies opened as a file)
+  };
+  // ------
+
+  const WALLPAPERS = {
+    navy: 'radial-gradient(1100px 700px at 88% -12%, rgba(201,162,77,.17), transparent 62%), radial-gradient(900px 700px at -10% 112%, rgba(41,84,150,.45), transparent 62%), linear-gradient(180deg,#0b1f3a 0%,#071730 100%)',
+    horizon: 'radial-gradient(120% 55% at 50% 118%, rgba(201,162,77,.34), transparent 62%), linear-gradient(180deg,#05112a 0%,#0b1f3a 62%,#142c50 100%)',
+    midnight: 'radial-gradient(800px 500px at 50% 0%, rgba(255,255,255,.05), transparent 70%), #050e1f',
+    grid: 'linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px) 0 0/40px 40px, linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px) 0 0/40px 40px, radial-gradient(900px 600px at 80% 0%, rgba(201,162,77,.12), transparent 60%), #0a1c36',
+    slate: 'linear-gradient(160deg,#1d2a3d 0%,#0e1726 100%)',
+    pearl: 'radial-gradient(900px 600px at 85% -10%, rgba(201,162,77,.16), transparent 60%), linear-gradient(180deg,#f8f9fc 0%,#e6ebf3 100%)',
+  };
+
+  // HELPERS ----
+  const $ = q => document.querySelector(q);
+  const now = () => new Date().toISOString();
+  const TE = new TextEncoder(), TD = new TextDecoder();
+  const enc = encodeURIComponent;
+  function h(sel, props, ...kids) {
+    const m = sel.match(/^([a-z0-9]+)?((?:[.#][\w-]+)*)$/i);
+    const el = document.createElement((m && m[1]) || 'div');
+    ((m && m[2].match(/[.#][\w-]+/g)) || []).forEach(t => t[0] === '.' ? el.classList.add(t.slice(1)) : (el.id = t.slice(1)));
+    if (props != null && (typeof props !== 'object' || props instanceof Node || Array.isArray(props))) { kids.unshift(props); props = null; }
+    for (const k in props || {}) {
+      const v = props[k];
+      if (v == null || v === false) continue;
+      if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === 'html') el.innerHTML = v;
+      else if (k in el && typeof v !== 'string') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    kids.flat().forEach(c => { if (c != null && c !== false) el.append(c instanceof Node ? c : String(c)); });
+    return el;
+  }
+  const B64 = {
+    fromBytes(u8) { u8 = u8 instanceof Uint8Array ? u8 : new Uint8Array(u8); let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+    toBytes(b) { const s = atob(String(b).replace(/\s/g, '')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; },
+    fromText(t) { return B64.fromBytes(TE.encode(t)); },
+  };
+  const LS = {
+    get(k, st = localStorage) { try { return st.getItem(k); } catch { return null; } },
+    set(k, v, st = localStorage) { try { st.setItem(k, v); } catch { } },
+    del(k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch { } },
+  };
+
+  // CRYPTO (must match brados.html) ----
+  const rand = n => crypto.getRandomValues(new Uint8Array(n));
+  async function kdf(secret, salt, iter) {
+    const base = await crypto.subtle.importKey('raw', TE.encode(String(secret).normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function wrapMK(mk, secret, label) {
+    const salt = rand(16), iv = rand(12), iter = CONFIG.KDF_ITER;
+    const key = await kdf(secret, salt, iter);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: TE.encode(label) }, key, mk);
+    return { v: 1, kdf: 'PBKDF2-SHA256', iter, salt: B64.fromBytes(salt), iv: B64.fromBytes(iv), ct: B64.fromBytes(ct), updated: now() };
+  }
+  async function unwrapMK(slot, secret, label) {
+    const key = await kdf(secret, B64.toBytes(slot.salt), slot.iter || CONFIG.KDF_ITER);
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: B64.toBytes(slot.iv), additionalData: TE.encode(label) }, key, B64.toBytes(slot.ct)));
+  }
+  async function sealVault(mk, obj) {
+    const key = await crypto.subtle.importKey('raw', mk, 'AES-GCM', false, ['encrypt']);
+    const iv = rand(12);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: TE.encode('brados-vault') }, key, TE.encode(JSON.stringify(obj)));
+    return { v: 1, iv: B64.fromBytes(iv), ct: B64.fromBytes(ct), updated: now() };
+  }
+  async function openVault(mk, sealed) {
+    const key = await crypto.subtle.importKey('raw', mk, 'AES-GCM', false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: B64.toBytes(sealed.iv), additionalData: TE.encode('brados-vault') }, key, B64.toBytes(sealed.ct));
+    return JSON.parse(TD.decode(pt));
+  }
+  async function slotPath(u) {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', TE.encode('brados-user:' + u)));
+    return 'keys/' + [...d.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('') + '.json';
+  }
+
+  // GITHUB ----
+  async function api(method, path, { token, body, raw } = {}) {
+    const headers = { Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (body) headers['Content-Type'] = 'application/json';
+    let r;
+    try { r = await fetch('https://api.github.com' + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' }); }
+    catch { throw Object.assign(new Error("Can't reach GitHub. Check your internet connection."), { status: 0 }); }
+    if (r.status === 404 && method === 'GET') return null;
+    const txt = await r.text();
+    if (!r.ok) {
+      let msg = ''; try { msg = JSON.parse(txt).message || ''; } catch { }
+      const e = new Error(r.status === 401 ? 'GitHub says the token is invalid or expired.'
+        : (r.status === 403 || r.status === 429) && r.headers.get('x-ratelimit-remaining') === '0' ? 'GitHub is limiting requests right now. Try again in a few minutes.'
+          : r.status === 403 ? 'The token is missing permission. It needs Contents: Read and write on both repos.' : `GitHub error ${r.status}${msg ? ': ' + msg : ''}`);
+      e.status = r.status; throw e;
+    }
+    if (raw) return txt;
+    return txt ? JSON.parse(txt) : null;
+  }
+  const cp = (repo, path) => `/repos/${repo}/contents/${String(path).split('/').map(enc).join('/')}`;
+  async function readPublic(name) {
+    const path = `${CONFIG.VAULT_DIR}/${name}`;
+    try { const t = await api('GET', cp(CONFIG.PUBLIC_REPO, path), { raw: true }); return t == null ? null : JSON.parse(t); }
+    catch (e) {
+      if (![0, 401, 403, 429].includes(e.status)) throw e;
+      for (const url of [new URL(path + '?t=' + Date.now(), location.href).href, `https://raw.githubusercontent.com/${CONFIG.PUBLIC_REPO}/HEAD/${path}?t=${Date.now()}`]) {
+        try { const r = await fetch(url, { cache: 'no-store' }); if (r.status === 404) return null; if (r.ok) return JSON.parse(await r.text()); } catch { }
+      }
+      throw e;
+    }
+  }
+  async function putFile(repo, path, text, msg, token) {
+    const cur = await api('GET', cp(repo, path), { token });
+    const body = { message: msg, content: B64.fromText(text) };
+    if (cur && cur.sha) body.sha = cur.sha;
+    return api('PUT', cp(repo, path), { token, body });
+  }
+
+  // SESSION (same format as brados.html) ----
+  function saveSession(s) {
+    const data = JSON.stringify({ u: s.user, mk: B64.fromBytes(s.mk), sealed: s.sealed, pub: CONFIG.PUBLIC_REPO });
+    try {
+      (s.remember ? localStorage : sessionStorage).setItem('brados.session', data);
+      (s.remember ? sessionStorage : localStorage).removeItem('brados.session');
+    } catch { }
+  }
+  function loadSession() {
+    for (const st of [sessionStorage, localStorage]) {
+      try {
+        const v = st.getItem('brados.session'); if (!v) continue;
+        const s = JSON.parse(v);
+        if (s.pub === CONFIG.PUBLIC_REPO && s.u && s.mk && s.sealed) return { user: s.u, mk: B64.toBytes(s.mk), sealed: s.sealed, remember: st === localStorage };
+      } catch { }
+    }
+    return null;
+  }
+
+  // SCREENS ----
+  function applyLook() {
+    let look = {}; try { look = JSON.parse(LS.get('brados.look') || '{}') || {}; } catch { }
+    const key = WALLPAPERS[look.wallpaper] ? look.wallpaper : 'navy';
+    document.body.classList.toggle('light', look.theme === 'light');
+    document.body.classList.toggle('wall-light', !look.wallpaperUrl && key === 'pearl');
+    $('#wall').style.background = look.wallpaperUrl ? `url("${String(look.wallpaperUrl).replace(/["\\\n\r]/g, '')}") center/cover no-repeat, #0b1f3a` : WALLPAPERS[key];
+  }
+  function tick() {
+    const d = new Date();
+    document.querySelectorAll('[data-clock]').forEach(el => {
+      el.textContent = el.dataset.clock === 'time' ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    });
+  }
+  function card(...kids) {
+    const c = h('div.auth', h('div.auth-head', h('div.mark', 'B'), h('span.word', { html: 'Brad<b>OS</b>' })), ...kids);
+    $('#boot-card').replaceChildren(c, h('div.auth-foot', 'BradOS'));
+    setTimeout(() => { const f = [...c.querySelectorAll('input.field')].find(i => !i.value); f && f.focus(); }, 40);
+    return c;
+  }
+  function busy(btn, on, label) {
+    if (on) { btn.dataset.label = btn.textContent; btn.disabled = true; btn.replaceChildren(h('span.spin', { style: 'width:15px;height:15px;border-top-color:currentColor' }), label); }
+    else { btn.disabled = false; btn.textContent = btn.dataset.label || 'OK'; }
+  }
+  const loading = text => card(h('div.loading', h('span.spin'), h('span', text)));
+  function problem(title, text, retry) {
+    card(h('h2', title), h('p', text), h('button.btn.primary', { onclick: retry || start }, 'Try again'),
+      h('button.btn.ghost', { onclick: () => { LS.del('brados.session'); location.reload(); } }, 'Sign out'));
+  }
+
+  function showSignIn(sealed) {
+    const user = h('input.field', { autocomplete: 'username', autocapitalize: 'off', spellcheck: false, value: LS.get('brados.lastUser') || '' });
+    const pass = h('input.field', { type: 'password', autocomplete: 'current-password' });
+    const keep = h('input', { type: 'checkbox' });
+    const err = h('div.err');
+    const btn = h('button.btn.primary', { type: 'submit' }, 'Sign in');
+    card(h('form', {
+      onsubmit: async e => {
+        e.preventDefault(); err.textContent = '';
+        busy(btn, true, 'Signing in…');
+        try {
+          const u = String(user.value).trim().toLowerCase();
+          if (!u || !pass.value) throw new Error('Enter your username and password.');
+          const slot = await readPublic(await slotPath(u));
+          if (!slot) throw new Error('Wrong username or password.');
+          let mk; try { mk = await unwrapMK(slot, pass.value, 'user:' + u); } catch { throw new Error('Wrong username or password.'); }
+          LS.set('brados.lastUser', u);
+          await openAndLaunch({ user: u, mk, sealed, slot, remember: keep.checked });
+        } catch (x) { busy(btn, false); err.textContent = x.message; pass.select(); }
+      }
+    }, h('h2', 'Sign in'), h('p', 'Use the account your BradOS administrator made for you.'),
+      h('label.lbl', 'Username'), user, h('label.lbl', 'Password'), pass,
+      h('label.check', keep, h('span', 'Keep me signed in on this device')), err, btn));
+    if (user.value) setTimeout(() => pass.focus(), 60);
+  }
+
+  function showSetup() {
+    const token = h('input.field', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
+    const user = h('input.field', { autocapitalize: 'off', spellcheck: false, autocomplete: 'username' });
+    const pass = h('input.field', { type: 'password', autocomplete: 'new-password' });
+    const pass2 = h('input.field', { type: 'password', autocomplete: 'new-password' });
+    const err = h('div.err');
+    const btn = h('button.btn.primary', { type: 'submit' }, 'Create BradOS');
+    card(h('form', {
+      onsubmit: async e => {
+        e.preventDefault(); err.textContent = '';
+        busy(btn, true, 'Setting up…');
+        try { await doSetup(token.value.trim(), String(user.value).trim().toLowerCase(), pass.value, pass2.value); }
+        catch (x) { busy(btn, false); err.textContent = x.message; }
+      }
+    }, h('h2', 'Set up BradOS'), h('p', 'First run. Your token is encrypted before it’s saved, so it never appears as plain text in any repo.'),
+      h('ol.steps', h('li', `Upload ${CONFIG.OS_FILE} to the private repo ${CONFIG.PRIVATE_REPO}`),
+        h('li', `Make a fine-grained token for ${CONFIG.PUBLIC_REPO.split('/')[1]} and ${CONFIG.PRIVATE_REPO.split('/')[1]} with Contents: Read and write`)),
+      h('label.lbl', 'GitHub token'), token, h('label.lbl', 'Admin username'), user,
+      h('label.lbl', 'Admin password (8+ characters)'), pass, h('label.lbl', 'Confirm password'), pass2, err, btn));
+  }
+
+  async function doSetup(token, u, p1, p2) {
+    if (!token) throw new Error('Paste your GitHub token.');
+    if (!/^[a-z0-9_-]{3,20}$/.test(u)) throw new Error('Usernames are 3–20 letters, numbers, _ or -.');
+    if (p1.length < 8) throw new Error('Use at least 8 characters for the password.');
+    if (p1 !== p2) throw new Error("The passwords don't match.");
+    if (!await api('GET', `/repos/${CONFIG.PUBLIC_REPO}`, { token })) throw new Error(`The token can't see ${CONFIG.PUBLIC_REPO}. Add that repo to the token.`);
+    const priv = await api('GET', `/repos/${CONFIG.PRIVATE_REPO}`, { token });
+    if (!priv) throw new Error(`The token can't see ${CONFIG.PRIVATE_REPO}. Check the name in CONFIG and add it to the token.`);
+    if (!priv.private) throw new Error(`${CONFIG.PRIVATE_REPO} is public. Make it private first.`);
+    if (!await api('GET', cp(CONFIG.PRIVATE_REPO, CONFIG.OS_FILE), { token })) throw new Error(`Upload ${CONFIG.OS_FILE} to the top level of ${CONFIG.PRIVATE_REPO} first.`);
+    if (await api('GET', cp(CONFIG.PUBLIC_REPO, `${CONFIG.VAULT_DIR}/vault.json`), { token })) throw new Error(`This repo already has a vault. Sign in instead, or delete the ${CONFIG.VAULT_DIR} folder to start over.`);
+    const mk = rand(32);
+    const sealed = await sealVault(mk, { v: 2, token, secrets: {}, created: now() });
+    await putFile(CONFIG.PUBLIC_REPO, `${CONFIG.VAULT_DIR}/vault.json`, JSON.stringify(sealed, null, 2), 'BradOS: create vault', token);
+    const slot = await wrapMK(mk, p1, 'user:' + u);
+    await putFile(CONFIG.PUBLIC_REPO, `${CONFIG.VAULT_DIR}/${await slotPath(u)}`, JSON.stringify(slot, null, 2), 'BradOS: add sign-in', token);
+    LS.set('brados.lastUser', u);
+    await openAndLaunch({ user: u, mk, sealed, slot, remember: true, welcome: 'BradOS is ready. Add people in Settings → Users.' });
+  }
+
+  function showTokenFix(s) {
+    const token = h('input.field', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off' });
+    const err = h('div.err');
+    const btn = h('button.btn.primary', { type: 'submit' }, 'Save new token');
+    card(h('form', {
+      onsubmit: async e => {
+        e.preventDefault(); err.textContent = '';
+        busy(btn, true, 'Checking…');
+        try {
+          const t = token.value.trim();
+          if (!t) throw new Error('Paste the new token.');
+          if (!await api('GET', `/repos/${CONFIG.PUBLIC_REPO}`, { token: t }) || !await api('GET', `/repos/${CONFIG.PRIVATE_REPO}`, { token: t })) throw new Error('The new token can’t see both repos.');
+          const path = `${CONFIG.VAULT_DIR}/vault.json`;
+          const cur = JSON.parse(await api('GET', cp(CONFIG.PUBLIC_REPO, path), { token: t, raw: true }));
+          const v = await openVault(s.mk, cur);
+          v.token = t; v.updated = now();
+          const sealed = await sealVault(s.mk, v);
+          await putFile(CONFIG.PUBLIC_REPO, path, JSON.stringify(sealed, null, 2), 'BradOS: replace token', t);
+          await openAndLaunch({ ...s, sealed, welcome: 'New token saved. Everyone picks it up automatically.' });
+        } catch (x) { busy(btn, false); err.textContent = x.message; }
+      }
+    }, h('h2', 'The GitHub token stopped working'),
+      h('p', `Tokens expire. Make a new fine-grained token for ${CONFIG.PUBLIC_REPO.split('/')[1]} and ${CONFIG.PRIVATE_REPO.split('/')[1]} with Contents: Read and write, then paste it here. It’s encrypted into the vault, so nobody else has to do anything.`),
+      h('label.lbl', 'New GitHub token'), token, err, btn,
+      h('button.btn.ghost', { type: 'button', onclick: () => { LS.del('brados.session'); location.reload(); } }, 'Sign out')));
+  }
+
+  // LAUNCH ----
+  async function openAndLaunch(s) {
+    let vault = await openVault(s.mk, s.sealed);
+    saveSession(s);
+    loading('Loading BradOS…');
+    let html;
+    try { html = await api('GET', cp(CONFIG.PRIVATE_REPO, CONFIG.OS_FILE), { token: vault.token, raw: true }); }
+    catch (e) {
+      if (e.status !== 401 && e.status !== 403) throw e;
+      const fresh = await readPublic('vault.json').catch(() => null);
+      if (fresh && fresh.updated !== s.sealed.updated) {
+        s = { ...s, sealed: fresh }; vault = await openVault(s.mk, fresh); saveSession(s);
+        html = await api('GET', cp(CONFIG.PRIVATE_REPO, CONFIG.OS_FILE), { token: vault.token, raw: true }).catch(() => undefined);
+      }
+      if (html === undefined || html === null) { if (e.status === 401) { showTokenFix(s); return; } throw e; }
+    }
+    if (html == null) throw new Error(`${CONFIG.OS_FILE} isn’t in ${CONFIG.PRIVATE_REPO}. Upload it to the top level of the private repo.`);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (!doc.getElementById('desk')) throw new Error(`${CONFIG.OS_FILE} doesn’t look like BradOS.`);
+    window.BRADOS_BOOT = { user: s.user, mk: s.mk, sealed: s.sealed, slot: s.slot || null, remember: !!s.remember, welcome: s.welcome || '', config: { ...CONFIG } };
+    document.title = doc.title || 'BradOS';
+    doc.head.querySelectorAll('link[rel="stylesheet"],style').forEach(n => document.head.append(document.importNode(n, true)));
+    const scripts = [...doc.body.querySelectorAll('script')];
+    scripts.forEach(n => n.remove());
+    document.body.replaceChildren(...[...doc.body.childNodes].map(n => document.importNode(n, true)));
+    $('#loader-css') && $('#loader-css').remove();
+    clearInterval(clockTimer);
+    scripts.forEach(n => { const el = document.createElement('script'); el.textContent = n.textContent; document.body.append(el); });
+  }
+
+  function playerOnly(id) {
+    document.body.style.background = '#000';
+    document.body.replaceChildren(h('iframe', { src: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1`, allow: 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin', title: 'YouTube video player', style: 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#000' }));
+  }
+
+  let clockTimer = 0;
+  async function start() {
+    const yt = new URLSearchParams(location.search).get('yt');
+    if (yt && /^[\w-]{6,20}$/.test(yt)) { playerOnly(yt); return; }
+    applyLook(); tick();
+    clearInterval(clockTimer); clockTimer = setInterval(tick, 10000);
+    if (!window.crypto || !crypto.subtle) { card(h('h2', 'Open BradOS from its web address'), h('p', 'Encryption needs a secure page. Use the https:// GitHub Pages address.')); return; }
+    if (!/^[\w.-]+\/[\w.-]+$/.test(CONFIG.PUBLIC_REPO) || !/^[\w.-]+\/[\w.-]+$/.test(CONFIG.PRIVATE_REPO)) { card(h('h2', 'Finish the CONFIG section'), h('p', 'Set PUBLIC_REPO and PRIVATE_REPO at the top of the code, like Owner/RepoName.')); return; }
+    const sess = loadSession();
+    if (sess) {
+      try { loading('Welcome back…'); await openAndLaunch(sess); return; }
+      catch (e) { if ([0, 403, 429].includes(e.status)) { problem('BradOS couldn’t load', e.message); return; } console.warn('BradOS: saved session failed', e); LS.del('brados.session'); }
+    }
+    loading('Connecting…');
+    let sealed;
+    try { sealed = await readPublic('vault.json'); }
+    catch (e) { problem("Can't reach BradOS", e.message); return; }
+    if (!sealed) showSetup(); else showSignIn(sealed);
+  }
+  start();
+})();
+</script>
+</body>
+</html>
