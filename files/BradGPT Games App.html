@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BradGPT Games</title>
+<meta name="theme-color" content="#e8f0ff">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%232f6bff'/%3E%3Ctext x='32' y='46' font-size='38' text-anchor='middle' fill='%23ffffff' font-family='serif'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
+<style id="launcher-css">
+:root{--ink:#0b1b3f;--muted:#5a6b8c;--line:rgba(11,27,63,.1);--blue:#2f6bff;--sky:#38bdf8;--bad:#d93a4a;--font:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);color:var(--ink);background:radial-gradient(900px 600px at 85% -10%,rgba(56,189,248,.28),transparent 60%),radial-gradient(800px 600px at -10% 110%,rgba(47,107,255,.22),transparent 60%),linear-gradient(180deg,#f3f7ff,#e3ecff);display:grid;place-items:center;padding:24px;-webkit-font-smoothing:antialiased}
+.card{width:min(380px,94vw);padding:30px 28px 26px;border-radius:24px;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.9);box-shadow:0 30px 70px rgba(30,64,140,.18),0 2px 8px rgba(30,64,140,.08);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);text-align:center}
+.mark{width:64px;height:64px;margin:0 auto 14px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(140deg,var(--blue),var(--sky));color:#fff;font:38px/1 serif;box-shadow:0 12px 28px rgba(47,107,255,.35)}
+h1{margin:0;font-size:22px;letter-spacing:-.03em;font-weight:700}
+h1 b{background:linear-gradient(90deg,var(--blue),var(--sky));-webkit-background-clip:text;background-clip:text;color:transparent}
+p{margin:10px 0 0;color:var(--muted);font-size:14px;line-height:1.5}
+.status{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;color:var(--muted);font-size:14px}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .7s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.err{color:var(--bad)}
+.btns{display:flex;gap:8px;margin-top:18px}
+button{flex:1;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--ink);font:600 14px var(--font);cursor:pointer}
+button.primary{background:linear-gradient(140deg,var(--blue),#4f8bff);border-color:transparent;color:#fff}
+button:hover{filter:brightness(1.04)}
+.foot{margin-top:16px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <div class="mark">♞&#xFE0E;</div>
+  <h1>BradGPT <b>Games</b></h1>
+  <div class="status" id="status"><span class="spin"></span><span id="msg">Loading…</span></div>
+  <div id="fail" hidden>
+    <p class="err" id="why"></p>
+    <div class="btns"><button class="primary" id="retry">Try again</button><button id="saved" hidden>Open saved copy</button></div>
+  </div>
+  <div class="foot" id="foot">Gets the latest version from GitHub every time it opens.</div>
+</div>
+<script>
+(function () {
+  'use strict';
+
+  // CONFIG ----
+  const CONFIG = {
+    REPO: 'BraxtonDev/BradGPTGames',   // <-- the public repo with the site
+    BRANCH: 'main',
+    FILE: 'index.html',               // the site file inside the repo
+    PAGES_URL: 'https://braxtondev.github.io/BradGPTGames/', // GitHub Pages address (a backup source)
+    TIMEOUT_MS: 12000,                // per source
+  };
+  // ------
+
+  const CACHE = 'bgapp.cache';
+  const $ = (id) => document.getElementById(id);
+  const say = (t) => { $('msg').textContent = t; };
+
+  function withTimeout(url, opts = {}) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), CONFIG.TIMEOUT_MS);
+    return fetch(url, { ...opts, signal: ctl.signal, cache: 'no-store' }).finally(() => clearTimeout(t));
+  }
+  const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
+
+  // Where the site can come from, best first. Like BradOS: GitHub's API, then raw files,
+  // then GitHub Pages and the jsDelivr CDN for networks that block some of these.
+  const SOURCES = [
+    ['GitHub', () => withTimeout(`https://api.github.com/repos/${CONFIG.REPO}/contents/${enc(CONFIG.FILE)}?ref=${encodeURIComponent(CONFIG.BRANCH)}`, { headers: { Accept: 'application/vnd.github.raw+json' } })],
+    ['GitHub raw', () => withTimeout(`https://raw.githubusercontent.com/${CONFIG.REPO}/${CONFIG.BRANCH}/${enc(CONFIG.FILE)}?t=${Date.now()}`)],
+    ['GitHub Pages', () => CONFIG.PAGES_URL ? withTimeout(new URL(CONFIG.FILE, CONFIG.PAGES_URL).href + '?t=' + Date.now()) : Promise.reject(new Error('no Pages address'))],
+    ['jsDelivr', () => withTimeout(`https://cdn.jsdelivr.net/gh/${CONFIG.REPO}@${CONFIG.BRANCH}/${enc(CONFIG.FILE)}`)],
+  ];
+
+  const looksRight = (html) => /id=["']view["']/.test(html) && /<script/i.test(html);
+
+  async function download() {
+    const problems = [];
+    for (const [name, get] of SOURCES) {
+      say(`Loading from ${name}…`);
+      try {
+        const r = await get();
+        if (r.status === 404) { problems.push(`${name}: ${CONFIG.FILE} isn't in ${CONFIG.REPO}`); continue; }
+        if (!r.ok) { problems.push(`${name}: error ${r.status}`); continue; }
+        const html = await r.text();
+        if (!looksRight(html)) { problems.push(`${name}: that file isn't BradGPT Games`); continue; }
+        return { html, from: name };
+      } catch (e) {
+        problems.push(`${name}: ${e.name === 'AbortError' ? 'timed out' : 'blocked or offline'}`);
+      }
+    }
+    throw new Error(problems.join(' · '));
+  }
+
+  function savedCopy() {
+    try { const c = JSON.parse(localStorage.getItem(CACHE)); return c && c.html && looksRight(c.html) ? c : null; } catch { return null; }
+  }
+  function keep(html) {
+    try { localStorage.setItem(CACHE, JSON.stringify({ html, at: Date.now() })); } catch { /* storage full: skip the offline copy */ }
+  }
+
+  // Swap this page for the site, the same way BradOS App does: copy its head, body and
+  // attributes in, then run its scripts in order.
+  function launch(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    document.title = doc.title || 'BradGPT Games';
+    for (const a of doc.documentElement.attributes) document.documentElement.setAttribute(a.name, a.value);
+    $('launcher-css').remove();
+    for (const n of [...doc.head.children]) {
+      if (n.tagName === 'SCRIPT' || n.tagName === 'TITLE') continue;
+      if (n.tagName === 'META' && (n.hasAttribute('charset') || n.name === 'viewport')) continue;
+      if (n.tagName === 'LINK' && n.rel === 'icon') continue;
+      document.head.append(document.importNode(n, true));
+    }
+    const scripts = [...doc.querySelectorAll('script')];
+    scripts.forEach((s) => s.remove());
+    for (const a of [...document.body.attributes]) document.body.removeAttribute(a.name);
+    for (const a of doc.body.attributes) document.body.setAttribute(a.name, a.value);
+    document.body.replaceChildren(...[...doc.body.childNodes].map((n) => document.importNode(n, true)));
+    for (const s of scripts) {
+      const el = document.createElement('script');
+      for (const a of s.attributes) el.setAttribute(a.name, a.value);
+      el.textContent = s.textContent;
+      document.body.append(el);
+    }
+  }
+
+  function fail(err) {
+    $('status').hidden = true;
+    $('fail').hidden = false;
+    $('why').textContent = `Couldn’t reach GitHub. ${err.message}`;
+    const c = savedCopy();
+    $('saved').hidden = !c;
+    if (c) $('foot').textContent = `Saved copy from ${new Date(c.at).toLocaleString()} is available.`;
+  }
+
+  async function start() {
+    $('status').hidden = false;
+    $('fail').hidden = true;
+    say('Loading…');
+    try {
+      const { html } = await download();
+      keep(html);
+      launch(html);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  $('retry').onclick = start;
+  $('saved').onclick = () => { const c = savedCopy(); if (c) launch(c.html); };
+  start();
+})();
+</script>
+</body>
+</html>
