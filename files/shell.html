@@ -1,1 +1,18 @@
-<embed src="https://geometry.monster" style="position:fixed; width:100%; height:100%">
+GIST_URL=$(curl -s -X POST https://api.github.com/gists \
+  -H "Authorization: token YOUR_GITHUB_TOKEN" \
+  -d @- <<'EOF' | jq -r '.html_url'
+{
+  "description": "Shell Shockers Games Portal (link-only)",
+  "public": true,
+  "files": {
+    "shell_shockers_portal.html": {
+      "content": "$(cat shell_shockers_portal.html | sed 's/"/\\"/g')"
+    }
+  }
+}
+EOF
+)
+
+# Create a TinyURL
+TINY_URL=$(curl -s "http://tinyurl.com/api-create.php?url=$GIST_URL")
+echo "Your short URL is: $TINY_URL"
