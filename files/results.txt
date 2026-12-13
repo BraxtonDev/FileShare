@@ -1,0 +1,18 @@
+Page: file:///media/fuse/drivefs-c5c06ab32ecbd5789d9052b4cf5c5692/root/diag.html
+Checking files at: https://braxtondev.github.io/PUBLIC-CHATBOT-LEM/
+Browser: Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36
+Online: true | Secure context: true | Cross-origin isolated: false
+OK   Page opened from - file://
+OK   WebAssembly - runs
+OK   Web Worker from blob - hi
+OK   IndexedDB (model cache) - works
+FAIL Download index.html - Failed to fetch
+FAIL Download lem_engine.js - Failed to fetch
+FAIL Download lem_worker.js - Failed to fetch
+FAIL Download model/lem_meta.json - Failed to fetch
+FAIL Download model/tokenizer.json - Failed to fetch
+FAIL Download ort/ort.wasm.min.js - Failed to fetch
+FAIL Download ort/ort-wasm-simd-threaded.mjs - Failed to fetch
+FAIL Download ort/ort-wasm-simd-threaded.wasm - Failed to fetch
+FAIL Download model/lem_int8.onnx - Failed to fetch
+FAIL Load runtime module - Failed to fetch dynamically imported module: https://braxtondev.github.io/PUBLIC-CHATBOT-LEM/ort/ort-wasm-simd-threaded.mjs
