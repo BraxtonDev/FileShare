@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEM check</title>
+<style>
+  body { background:#000; color:#39ff14; font:15px/1.5 ui-monospace,Consolas,monospace; margin:0; padding:18px; }
+  h1 { color:#f6ff00; font-size:20px; margin:0 0 4px; }
+  .sub { color:#6f9a62; margin-bottom:14px; }
+  .row { padding:3px 0; border-bottom:1px solid #12260c; word-break:break-word; }
+  .ok { color:#39ff14; } .bad { color:#ff4d4d; } .wait { color:#f6ff00; }
+  button { background:#000; color:#39ff14; border:1px solid #39ff14; padding:8px 14px; font:inherit; cursor:pointer; margin-top:14px; }
+  textarea { width:100%; height:200px; background:#050a03; color:#d8ffd0; border:1px solid #1c3a12; margin-top:10px; font:12px/1.4 ui-monospace,Consolas,monospace; }
+</style>
+</head>
+<body>
+<h1>LEM check</h1>
+<div class="sub">Finds out what is blocking LEM on this computer. When it says done, press Copy and send me the text.</div>
+<div id="rows"></div>
+<button id="copy" type="button" style="display:none">Copy results</button>
+<textarea id="out" style="display:none" readonly></textarea>
+<script>
+const rows = document.getElementById("rows");
+const lines = [];
+function add(name, status, detail) {
+  const el = document.createElement("div");
+  el.className = "row";
+  el.innerHTML = '<span class="' + (status === "ok" ? "ok" : status === "wait" ? "wait" : "bad") + '">[' + (status === "ok" ? "OK" : status === "wait" ? "..." : "FAIL") + ']</span> ' + name + (detail ? " - " + detail : "");
+  rows.appendChild(el);
+  lines.push((status === "ok" ? "OK   " : "FAIL ") + name + (detail ? " - " + detail : ""));
+}
+const SITE = "https://braxtondev.github.io/PUBLIC-CHATBOT-LEM/";
+const base = location.protocol === "file:" ? SITE : new URL("./", location.href).href;
+const withTimeout = (p, ms, label) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error(label + " timed out after " + ms / 1000 + "s")), ms))]);
+
+async function run() {
+  lines.push("Page: " + location.href);
+  lines.push("Checking files at: " + base);
+  lines.push("Browser: " + navigator.userAgent);
+  lines.push("Online: " + navigator.onLine + " | Secure context: " + window.isSecureContext + " | Cross-origin isolated: " + (window.crossOriginIsolated === true));
+  add("Page opened from", "ok", location.protocol + "//" + location.host);
+
+  // WebAssembly
+  try {
+    if (typeof WebAssembly !== "object") throw new Error("WebAssembly is not available");
+    const bytes = new Uint8Array([0,97,115,109,1,0,0,0]);
+    await WebAssembly.instantiate(bytes);
+    add("WebAssembly", "ok", "runs");
+  } catch (e) { add("WebAssembly", "bad", e.message); }
+
+  // Workers
+  try {
+    const url = URL.createObjectURL(new Blob(["postMessage('hi')"], { type: "text/javascript" }));
+    const msg = await withTimeout(new Promise((res, rej) => { const w = new Worker(url); w.onmessage = (e) => { res(e.data); w.terminate(); }; w.onerror = (e) => rej(new Error(e.message || "worker error")); }), 5000, "Worker");
+    add("Web Worker from blob", "ok", msg);
+  } catch (e) { add("Web Worker from blob", "bad", e.message); }
+
+  // Storage
+  try {
+    await withTimeout(new Promise((res, rej) => { const r = indexedDB.open("lem-diag", 1); r.onsuccess = () => { r.result.close(); res(); }; r.onerror = () => rej(r.error || new Error("blocked")); r.onblocked = () => rej(new Error("blocked")); }), 5000, "IndexedDB");
+    add("IndexedDB (model cache)", "ok", "works");
+  } catch (e) { add("IndexedDB (model cache)", "bad", e.message + " (LEM still works, but redownloads the model each time)"); }
+
+  // Files
+  const files = ["index.html", "lem_engine.js", "lem_worker.js", "model/lem_meta.json", "model/tokenizer.json", "ort/ort.wasm.min.js", "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm", "model/lem_int8.onnx"];
+  for (const f of files) {
+    const t0 = performance.now();
+    try {
+      const r = await withTimeout(fetch(base + f, { cache: "no-store" }), 30000, "request");
+      if (!r.ok) { add("Download " + f, "bad", "HTTP " + r.status); continue; }
+      const buf = await withTimeout(r.arrayBuffer(), 90000, "download");
+      const ct = r.headers.get("content-type") || "?";
+      let note = "";
+      if (f.endsWith(".onnx") || f.endsWith(".wasm")) {
+        const head = new Uint8Array(buf.slice(0, 4));
+        if (f.endsWith(".wasm") && !(head[0] === 0 && head[1] === 97 && head[2] === 115 && head[3] === 109)) note = " (does NOT look like a real wasm file - probably replaced by a block page)";
+        if (f.endsWith(".onnx") && buf.byteLength < 1000000) note = " (too small - probably replaced by a block page)";
+      }
+      add("Download " + f, note ? "bad" : "ok", (buf.byteLength / 1048576).toFixed(2) + " MB, " + Math.round(performance.now() - t0) + " ms, type " + ct + note);
+    } catch (e) { add("Download " + f, "bad", e.message); }
+  }
+
+  // ONNX runtime start
+  try {
+    const mod = await withTimeout(import(base + "ort/ort-wasm-simd-threaded.mjs"), 20000, "runtime import");
+    add("Load runtime module", "ok", typeof mod.default);
+  } catch (e) { add("Load runtime module", "bad", e.message); }
+
+  document.getElementById("out").value = lines.join("\n");
+  document.getElementById("out").style.display = "block";
+  document.getElementById("copy").style.display = "inline-block";
+  add("Done", "ok", "press Copy results below");
+}
+document.getElementById("copy").onclick = () => { const t = document.getElementById("out"); t.select(); try { document.execCommand("copy"); } catch (e) {} };
+run().catch((e) => add("Checker crashed", "bad", e.message));
+</script>
+</body>
+</html>
