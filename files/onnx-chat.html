@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ONNX Chat</title>
+<style>
+  :root { color-scheme: light dark;
+    --bg: light-dark(#f6f7fb, #0f1115); --panel: light-dark(#fff, #171a21);
+    --line: light-dark(#e3e6ee, #272c37); --text: light-dark(#171a21, #e8eaf0);
+    --muted: light-dark(#667085, #98a2b3); --accent: #5b5bf0; --soft: light-dark(#eeeefe, #23234a); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 320px 1fr;
+    background: var(--bg); color: var(--text); font: 14px/1.55 system-ui, "Segoe UI", sans-serif; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 20px; overflow-y: auto; }
+  main { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  h1 { font-size: 19px; margin: 0 0 16px; display: flex; align-items: center; gap: 10px; }
+  h1 i { width: 28px; height: 28px; border-radius: 9px; background: linear-gradient(135deg, #5b5bf0, #c04bd8); }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 22px 0 8px; }
+  input[type=text], input[type=password], input[type=number], textarea, select {
+    font: inherit; width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--text); margin-bottom: 8px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button { font: inherit; font-weight: 600; padding: 9px 14px; border: 1px solid transparent; border-radius: 10px;
+    background: var(--accent); color: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { filter: brightness(1.1); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.quiet { background: transparent; color: var(--text); border-color: var(--line); font-weight: 500; }
+  .wide { width: 100%; }
+  .chips { display: grid; gap: 6px; }
+  .chips button { text-align: left; display: flex; justify-content: space-between; gap: 8px; }
+  .chips span, small, summary { color: var(--muted); font-size: 12px; font-weight: 400; }
+  summary { cursor: pointer; margin: 6px 0; }
+  label.line { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0; }
+  header { padding: 12px 24px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }
+  #status { flex: 1; color: var(--muted); white-space: pre-wrap; }
+  #status.error { color: #e5484d; }
+  progress { width: 100%; height: 4px; accent-color: var(--accent); display: block; }
+  #scroll { flex: 1; overflow-y: auto; padding: 24px; }
+  .column { max-width: 760px; margin: 0 auto; width: 100%; }
+  .msg { padding: 11px 16px; border-radius: 16px; margin: 0 0 14px; white-space: pre-wrap;
+    overflow-wrap: anywhere; width: fit-content; max-width: 85%; }
+  .assistant { background: var(--panel); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .user { margin-left: auto; background: var(--accent); color: #fff; border-bottom-right-radius: 4px; }
+  #welcome { text-align: center; margin-top: 14vh; }
+  #welcome b { font-size: 26px; display: block; margin-bottom: 6px; }
+  #welcome div { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  #log:not(:empty) + #welcome { display: none; }
+  footer { padding: 0 24px 18px; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
+  .composer:focus-within { border-color: var(--accent); }
+  .composer textarea { border: 0; outline: 0; background: transparent; resize: none; margin: 0; max-height: 180px; }
+  @media (max-width: 760px) {
+    body { display: flex; flex-direction: column; height: auto; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    main { height: 85vh; order: -1; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <h1><i></i>ONNX Chat</h1>
+
+  <h2>Quick start</h2>
+  <div class="chips" id="presets">
+    <button class="quiet" data-repo="HuggingFaceTB/SmolLM2-135M-Instruct" data-file="onnx/model_q4.onnx">SmolLM2 135M <span>182 MB</span></button>
+    <button class="quiet" data-repo="HuggingFaceTB/SmolLM2-360M-Instruct" data-file="onnx/model_q4.onnx">SmolLM2 360M <span>388 MB</span></button>
+    <button class="quiet" data-repo="onnx-community/Qwen2.5-0.5B-Instruct" data-file="onnx/model_q4.onnx">Qwen2.5 0.5B <span>786 MB</span></button>
+    <button class="quiet" data-repo="onnx-community/Qwen3-1.7B-ONNX" data-file="onnx/model_q4f16.onnx">Qwen3 1.7B <span>1.4 GB</span></button>
+  </div>
+
+  <h2>From a link</h2>
+  <input id="url" type="text" placeholder="Hugging Face or GitHub repo address">
+  <details><summary>Private repo?</summary>
+    <input id="token" type="password" autocomplete="off" placeholder="Access token for that site"></details>
+  <button id="connect" class="wide" disabled>Find models</button>
+  <div id="picker" hidden style="margin-top:10px">
+    <select id="model"></select><button id="download" class="wide">Download and load</button>
+  </div>
+
+  <h2>From your computer</h2>
+  <input id="files" type="file" multiple hidden>
+  <button id="browse" class="quiet wide">Choose files...</button>
+  <small id="chosen">Pick the .onnx, its data files, tokenizer.json and the config files together.</small>
+  <button id="upload" class="wide" hidden>Load</button>
+
+  <h2>Settings</h2>
+  <label class="line">Use the GPU <input id="gpu" type="checkbox"></label>
+  <label class="line">Creativity <span id="tempv">0.7</span></label>
+  <input id="temp" type="range" min="0" max="1.5" step="0.1" value="0.7" style="width:100%">
+  <label class="line">Longest reply (tokens)</label>
+  <input id="max" type="number" min="1" max="4096" value="256">
+  <button id="forget" class="quiet wide">Delete cached downloads</button>
+</aside>
+
+<main>
+  <header>
+    <div id="status">Starting... (needs internet to fetch the libraries)</div>
+    <button id="clear" class="quiet">New chat</button>
+  </header>
+  <progress id="progress" hidden max="1" value="0"></progress>
+  <div id="scroll"><div class="column">
+    <div id="log"></div>
+    <div id="welcome"><b>What can I help with?</b><small>Load a model on the left, then say hello.</small>
+      <div><button class="quiet">What is the capital of France?</button>
+        <button class="quiet">Name three colors.</button>
+        <button class="quiet">Write a short story about a dragon.</button></div></div>
+  </div></div>
+  <footer><div class="column composer">
+    <textarea id="input" rows="1" placeholder="Message the model..."></textarea>
+    <button id="send" disabled>Send</button>
+    <button id="stop" class="quiet" hidden>Stop</button>
+  </div></footer>
+</main>
+
+<script type="module">
+const ORT_BASE = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+const SIDE_FILES = ["tokenizer.json", "tokenizer_config.json", "config.json",
+                    "generation_config.json", "chat_template.jinja"];
+const PAST = /^(past_key_values\.|past_key\.|past_value\.)/;
+const $ = id => document.getElementById(id);
+
+let ort, Tokenizer, Template;
+let model = null, history = [], stopped = false, running = false;
+let repo = null;
+
+function status(text, error) {
+  $("status").textContent = text;
+  $("status").className = error ? "error" : "";
+}
+// Unlike setTimeout, a message is not slowed down when the tab is in the background.
+const nextFrame = () => new Promise(resolve => {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
+  channel.port2.postMessage(null);
+});
+
+// ---------------- Loading a model ----------------
+
+async function readJson(files, name) {
+  if (!files.has(name)) return {};
+  try { return JSON.parse(await files.get(name).text()); }
+  catch { throw new Error(`${name} is not valid JSON.`); }
+}
+
+// files: Map of file name -> Blob
+async function loadModel(files, modelName, source) {
+  if (!files.has("tokenizer.json"))
+    throw new Error("tokenizer.json is missing. Add it with the .onnx file.");
+  status("Loading model...");
+  await model?.session.release();
+  model = null; $("send").disabled = true;
+
+  const config = await readJson(files, "config.json");
+  const tokConfig = await readJson(files, "tokenizer_config.json");
+  const genConfig = await readJson(files, "generation_config.json");
+  const tokenizer = new Tokenizer(await readJson(files, "tokenizer.json"), tokConfig);
+
+  let template = files.has("chat_template.jinja")
+    ? await files.get("chat_template.jinja").text() : tokConfig.chat_template;
+  if (Array.isArray(template))
+    template = (template.find(t => t.name === "default") ?? template[0])?.template;
+
+  const tokenText = key => tokConfig[key]?.content ?? tokConfig[key] ?? "";
+  const eos = new Set([genConfig.eos_token_id, config.eos_token_id].flat().filter(x => x != null));
+  const eosId = tokenText("eos_token") && tokenizer.token_to_id(tokenText("eos_token"));
+  if (eosId != null && eosId !== "") eos.add(eosId);
+
+  // Separate weight files that belong to this model.
+  const stem = modelName.replace(/\.onnx$/i, "");
+  const externalData = [];
+  for (const [name, blob] of files) {
+    if (name.startsWith(modelName + "_data") || name.startsWith(modelName + ".data") ||
+        name === stem + ".data" || name === stem + ".onnx_data")
+      externalData.push({path: name, data: new Uint8Array(await blob.arrayBuffer())});
+  }
+
+  const bytes = new Uint8Array(await files.get(modelName).arrayBuffer());
+  const create = provider => ort.InferenceSession.create(bytes, {
+    executionProviders: [provider],
+    ...(externalData.length && {externalData}),
+  });
+  let session, gpu = $("gpu").checked;
+  try {
+    try { session = await create(gpu ? "webgpu" : "wasm"); }
+    catch (error) {
+      if (!gpu) throw error;
+      gpu = false;  // the GPU can't run this model, so use the CPU
+      session = await create("wasm");
+    }
+    // Keep the model's memory of the chat on the GPU instead of copying it every word.
+    if (gpu) {
+      const onGpu = Object.fromEntries(session.outputNames
+        .filter(n => n.startsWith("present")).map(n => [n, "gpu-buffer"]));
+      await session.release();
+      session = await ort.InferenceSession.create(bytes, {
+        executionProviders: ["webgpu"], preferredOutputLocation: onGpu,
+        ...(externalData.length && {externalData}),
+      });
+    }
+  } catch (error) {
+    throw new Error(`Could not load ${modelName}: ${error.message}\n` +
+      "Check that any .onnx_data file is included, and that the model is small enough for a browser.");
+  }
+
+  const inputs = Object.fromEntries(session.inputMetadata.map(m => [m.name, m]));
+  const pastNames = session.inputNames.filter(n => PAST.test(n));
+  const known = ["input_ids", "attention_mask", "position_ids", "use_cache_branch",
+                 "cache_position", "num_logits_to_keep"];
+  const unknown = session.inputNames.filter(n => !known.includes(n) && !PAST.test(n));
+  if (!inputs.input_ids || !session.outputNames.includes("logits"))
+    throw new Error("This is not a text-generation model (needs input_ids and logits).");
+  if (unknown.length) throw new Error(`Unsupported model inputs: ${unknown.join(", ")}`);
+
+  model = {name: modelName, source, gpu, cache: null, session, inputs, pastNames, tokenizer, config,
+           template, eos, bos: tokenText("bos_token"), eosText: tokenText("eos_token"),
+           contextLength: config.max_position_embeddings || 2048};
+  newChat();
+  $("send").disabled = false;
+  status(`Loaded ${modelName} (${source}, ${gpu ? "GPU" : "CPU"})` +
+    (template ? "" : "\nNo chat template found, so a plain User/Assistant format is used."));
+}
+
+// ---------------- Generating a reply ----------------
+
+function tensor(type, values, dims) {
+  if (type === "int64") return new ort.Tensor(type, BigInt64Array.from(values, BigInt), dims);
+  if (type === "int32") return new ort.Tensor(type, Int32Array.from(values), dims);
+  if (type === "bool") return new ort.Tensor(type, Uint8Array.from(values), dims);
+  if (type === "float16")
+    return new ort.Tensor(type, new (globalThis.Float16Array ?? Uint16Array)(values), dims);
+  return new ort.Tensor("float32", Float32Array.from(values), dims);
+}
+
+function emptyPast() {
+  const cfg = model.config.text_config ?? model.config;
+  const heads = cfg.num_attention_heads ?? cfg.n_head;
+  const headDim = cfg.head_dim ?? (cfg.hidden_size ?? cfg.n_embd) / heads;
+  const fallback = [1, cfg.num_key_value_heads ?? heads, 0, headDim];
+  return Object.fromEntries(model.pastNames.map(name => {
+    const {type, shape} = model.inputs[name];
+    if (shape.length !== 4) throw new Error(`Unsupported cache layout for ${name}`);
+    const dims = shape.map((d, i) => i === 2 ? 0 : typeof d === "number" ? d : fallback[i]);
+    if (dims.some(d => !Number.isInteger(d)))
+      throw new Error("config.json is needed to size this model's cache.");
+    return [name, tensor(type, [], dims)];
+  }));
+}
+
+async function lastLogits(output, vocab) {
+  let data = await output.getData();
+  data = data.subarray(data.length - vocab);
+  // Browsers without Float16Array hand back the raw 16-bit patterns.
+  if (output.type === "float16" && data instanceof Uint16Array) {
+    return Float64Array.from(data, h => {
+      const sign = h & 0x8000 ? -1 : 1, exp = (h >> 10) & 31, frac = h & 1023;
+      if (exp === 31) return frac ? NaN : sign * Infinity;
+      return sign * (exp ? (1 + frac / 1024) * 2 ** (exp - 15) : frac * 2 ** -24);
+    });
+  }
+  return Float64Array.from(data);
+}
+
+function freeTensors(past) {
+  for (const t of Object.values(past)) if (t.location === "gpu-buffer") t.dispose();
+}
+
+async function step(newIds, past, pastLen) {
+  const n = newIds.length, total = pastLen + n;
+  const positions = Array.from({length: n}, (_, i) => pastLen + i);
+  const values = {
+    input_ids: [newIds, [1, n]],
+    attention_mask: [Array(total).fill(1), [1, total]],
+    position_ids: [positions, [1, n]],
+    cache_position: [positions, [n]],
+    num_logits_to_keep: [[1], []],
+    use_cache_branch: [[pastLen > 0 ? 1 : 0], [1]],
+  };
+  const feeds = {...past};
+  for (const [name, [data, dims]] of Object.entries(values))
+    if (model.inputs[name]) feeds[name] = tensor(model.inputs[name].type, data, dims);
+
+  const out = await model.session.run(feeds);
+  const newPast = {};
+  for (const name of model.pastNames) {
+    const present = name.replace("past_key_values", "present")
+      .replace("past_key.", "present_key.").replace("past_value.", "present_value.");
+    if (!out[present]) throw new Error(`No cache output matches ${name}`);
+    newPast[name] = out[present];
+  }
+  freeTensors(past);
+  const logits = await lastLogits(out.logits, out.logits.dims.at(-1));
+  return [logits, newPast];
+}
+
+function sample(logits, seen, temperature, topK = 50, topP = 0.9, penalty = 1.1) {
+  for (const t of seen)
+    if (t < logits.length) logits[t] = logits[t] > 0 ? logits[t] / penalty : logits[t] * penalty;
+  if (temperature <= 0) {
+    let best = 0;
+    for (let i = 1; i < logits.length; i++) if (logits[i] > logits[best]) best = i;
+    return best;
+  }
+  // Keep only the best topK in one pass; sorting the whole vocabulary is slow.
+  const top = [];
+  for (let i = 0; i < logits.length; i++) {
+    if (top.length === topK && !(logits[i] > logits[top[topK - 1]])) continue;
+    let at = top.length;
+    while (at > 0 && logits[i] > logits[top[at - 1]]) at--;
+    top.splice(at, 0, i);
+    if (top.length > topK) top.pop();
+  }
+  const weights = top.map(i => Math.exp((logits[i] - logits[top[0]]) / temperature));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  let keep = 0, mass = 0;
+  while (keep < top.length && mass < topP) mass += weights[keep++] / sum;
+  let pick = Math.random() * mass * sum;
+  for (let i = 0; i < keep; i++) if ((pick -= weights[i]) <= 0) return top[i];
+  return top[keep - 1];
+}
+
+function buildPrompt(messages) {
+  if (model.template) {
+    const text = new Template(model.template).render({
+      messages, add_generation_prompt: true,
+      bos_token: model.bos, eos_token: model.eosText});
+    return {text, special: false, stops: []};
+  }
+  const labels = {system: "System", user: "User", assistant: "Assistant"};
+  return {text: messages.map(m => `${labels[m.role]}: ${m.content}`).join("\n") + "\nAssistant:",
+          special: true, stops: ["\nUser:", "\nSystem:"]};
+}
+
+// Drop the oldest turns until the prompt and reply fit in the context window.
+function fit(messages, maxNew) {
+  messages = [...messages];
+  for (;;) {
+    const {text, special, stops} = buildPrompt(messages);
+    const ids = model.tokenizer.encode(text, {add_special_tokens: special}).ids;
+    if (ids.length + maxNew <= model.contextLength) return {ids, stops};
+    if (messages.length <= 1) {
+      if (ids.length >= model.contextLength) throw new Error("That message is too long for this model.");
+      return {ids, stops};
+    }
+    messages.splice(0, 1);
+    while (messages.length > 1 && messages[0].role !== "user") messages.shift();
+  }
+}
+
+async function generate(messages, maxNew, temperature, onText) {
+  const {ids, stops} = fit(messages, maxNew);
+  // If this prompt continues the last one, only read the new part.
+  const cache = model.cache;
+  model.cache = null;
+  const reuse = cache && cache.ids.length < ids.length && cache.ids.every((t, i) => t === ids[i]);
+  if (cache && !reuse) freeTensors(cache.past);
+  let past = reuse ? cache.past : emptyPast();
+  let pastLen = reuse ? cache.ids.length : 0;
+  let feed = ids.slice(pastLen), text = "", started = 0, words = 0;
+  let cachedLen = pastLen;  // how many tokens the model's memory holds
+  const all = [...ids], made = [];
+  const holdback = Math.max(0, ...stops.map(s => s.length));
+
+  for (let i = 0; i < maxNew && !stopped && all.length <= model.contextLength; i++) {
+    const [logits, newPast] = await step(feed, past, pastLen);
+    past = newPast;
+    cachedLen = pastLen + feed.length;
+    // Penalize only words already in the reply; penalizing the prompt garbles answers.
+    const token = sample(logits, new Set(made), temperature);
+    started ||= performance.now();
+    words++;
+    if (model.eos.has(token)) break;
+    all.push(token); made.push(token);
+    if (model.pastNames.length) { pastLen += feed.length; feed = [token]; }
+    else feed = all;
+
+    text = model.tokenizer.decode(made, {skip_special_tokens: true});
+    const cuts = stops.map(s => text.indexOf(s)).filter(x => x >= 0);
+    if (cuts.length) { text = text.slice(0, Math.min(...cuts)); break; }
+    if (!text.endsWith("\ufffd")) onText(text.slice(0, text.length - holdback));
+    await nextFrame();  // let the page repaint and notice the Stop button
+  }
+  if (model.pastNames.length) model.cache = {ids: all.slice(0, cachedLen), past};
+  onText(text);
+  const seconds = (performance.now() - started) / 1000;
+  if (words > 1) status(`Loaded ${model.name} (${model.gpu ? "GPU" : "CPU"}) - ` +
+    `${((words - 1) / seconds).toFixed(1)} tokens per second`);
+  return text;
+}
+
+// ---------------- Model links (Hugging Face and GitHub) ----------------
+
+const CACHE = "onnx-chat-models";
+const encodePath = p => p.split("/").map(encodeURIComponent).join("/");
+
+function parseLink(url) {
+  url = url.trim().replace(/^(https?:\/\/)?(www\.)?/i, "").split(/[?#]/)[0];
+  let site = "huggingface";
+  if (/^github\.com\//i.test(url)) site = "github";
+  else if (!/^(huggingface\.co|hf\.co)\//i.test(url) && url.split("/")[0].includes("."))
+    throw new Error("Use a huggingface.co or github.com address.");
+  const parts = url.replace(/^(github\.com|huggingface\.co|hf\.co)\//i, "")
+    .split("/").filter(Boolean).map(decodeURIComponent);
+  const [owner, name, kind, ref, ...path] = parts;
+  if (!owner || !name) throw new Error("Enter a repository such as owner/repo, or its full address.");
+  if (kind === "releases")
+    throw new Error("Browsers are not allowed to download GitHub release files. " +
+      "Download them yourself, then use Choose files.");
+  return {site, owner, name: name.replace(/\.git$/, ""), ref, path: path.join("/")};
+}
+
+async function request(url, token, headers = {}) {
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(url, {headers});
+  if (!response.ok) {
+    const hints = {401: "Not found, or it needs an access token.",
+      403: "Access denied or rate limit reached. Add a token.",
+      404: "Not found. Check the address; private repos need a token."};
+    throw new Error(hints[response.status] ?? `The server returned ${response.status}.`);
+  }
+  return response;
+}
+
+async function findModels(url, token) {
+  const info = parseLink(url);
+  const id = `${encodeURIComponent(info.owner)}/${encodeURIComponent(info.name)}`;
+  let ref = info.ref, entries;
+  if (info.site === "github") {
+    info.base = `https://api.github.com/repos/${id}`;
+    ref ||= (await (await request(info.base, token)).json()).default_branch;
+    const tree = await (await request(
+      `${info.base}/git/trees/${encodeURIComponent(ref)}?recursive=1`, token)).json();
+    if (tree.truncated) throw new Error("This repository is too large to list.");
+    entries = tree.tree.filter(i => i.type === "blob");
+  } else {
+    ref ||= "main";
+    entries = [];
+    let next = `https://huggingface.co/api/models/${id}/tree/${encodeURIComponent(ref)}?recursive=true`;
+    while (next) {  // long listings come in pages
+      const response = await request(next, token);
+      entries.push(...(await response.json()).filter(i => i.type === "file"));
+      next = response.headers.get("Link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+      if (next && !next.startsWith("https://huggingface.co/")) next = null;
+    }
+  }
+  const files = new Map(entries.map(i => [i.path, i]));
+  const prefix = info.path.replace(/\/$/, "");
+  const models = [...files.keys()].filter(p => p.toLowerCase().endsWith(".onnx") &&
+    (!prefix || p === prefix || p.startsWith(prefix + "/")));
+  if (!models.length) throw new Error("No .onnx files found there.");
+  return {...info, ref, files, models};
+}
+
+const folderOf = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+const nameOf = p => p.slice(p.lastIndexOf("/") + 1);
+
+// The model, its weight files, and the nearest tokenizer and config files.
+function neededFiles(files, path) {
+  const folder = folderOf(path), file = nameOf(path), stem = file.replace(/\.onnx$/i, "");
+  const wanted = [...files.keys()].filter(p => folderOf(p) === folder &&
+    (p === path || nameOf(p).startsWith(file + "_data") || nameOf(p).startsWith(file + ".data") ||
+     nameOf(p) === stem + ".data" || nameOf(p) === stem + ".onnx_data"));
+  for (const side of SIDE_FILES) {
+    for (let dir = folder; ; dir = folderOf(dir)) {
+      const candidate = dir ? `${dir}/${side}` : side;
+      if (files.has(candidate)) { wanted.push(candidate); break; }
+      if (!dir) break;
+    }
+  }
+  return wanted;
+}
+
+function showProgress(fraction) {
+  $("progress").hidden = fraction == null;
+  if (fraction != null) $("progress").value = fraction;
+}
+
+async function read(response, label, size) {
+  const reader = response.body.getReader(), chunks = [];
+  let done = 0;
+  for (;;) {
+    const part = await reader.read();
+    if (part.done) break;
+    chunks.push(part.value);
+    done += part.value.length;
+    if (size > 1000) showProgress(done / size);
+    status(`Downloading ${label}: ${(done / 1e6).toFixed(1)}` +
+      (size > 1000 ? ` of ${(size / 1e6).toFixed(1)}` : "") + " MB");
+  }
+  showProgress(null);
+  if (size > 1000 && done < size) throw new Error(`Download of ${label} was cut off. Try again.`);
+  return new Blob(chunks);
+}
+
+async function fetchFile(repo, path, token) {
+  const entry = repo.files.get(path);
+  const where = `${repo.owner}/${repo.name}`, ref = encodeURIComponent(repo.ref);
+  if (repo.site === "huggingface")
+    return read(await request(`https://huggingface.co/${where}/resolve/${ref}/${encodePath(path)}`, token),
+                path, entry.size);
+  const web = `${where}/${ref}/${encodePath(path)}`;
+  // Private GitHub files must come through the API.
+  const response = token
+    ? await request(`${repo.base}/git/blobs/${entry.sha}`, token, {Accept: "application/vnd.github.raw+json"})
+    : await request(`https://raw.githubusercontent.com/${web}`);
+  let blob = await read(response, path, entry.size);
+  if (blob.size < 1024 && (await blob.text()).startsWith("version https://git-lfs.github.com/")) {
+    if (token) throw new Error(`${path} is a Git LFS file, which a browser can't download ` +
+      "with a token. Download it yourself, then use Choose files.");
+    blob = await read(await request(`https://media.githubusercontent.com/media/${web}`), path);
+  }
+  return blob;
+}
+
+// Keep public downloads in the browser so each model is fetched only once.
+async function downloadFile(repo, path, token) {
+  const entry = repo.files.get(path);
+  // The version id in the key means a changed file is downloaded again.
+  const key = `https://cache.invalid/${repo.site}/${repo.owner}/${repo.name}/` +
+    `${entry.lfs?.oid ?? entry.oid ?? entry.sha}/${encodePath(path)}`;
+  let cache;
+  if (!token) {
+    try {
+      cache = await caches.open(CACHE);
+      const hit = await cache.match(key);
+      if (hit) return await hit.blob();
+    } catch { cache = null; }  // not available in this browser
+  }
+  const blob = await fetchFile(repo, path, token);
+  try { await cache?.put(key, new Response(blob)); }
+  catch { status(`${path} is too big to cache; it will download again next time.`); }
+  return blob;
+}
+
+// ---------------- Page controls ----------------
+
+function newChat() { history = []; $("log").textContent = ""; }
+
+function bubble(role, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  div.textContent = text;
+  $("log").append(div);
+  $("scroll").scrollTop = $("scroll").scrollHeight;
+  return div;
+}
+
+// One load or reply at a time.
+async function busy(task) {
+  if (running) return;
+  running = true;
+  const controls = [...["upload", "connect", "download", "send", "forget"].map($),
+                    ...$("presets").children];
+  controls.forEach(c => c.disabled = true);
+  try { await task(); }
+  catch (error) { status(error.message, true); }
+  finally {
+    running = false;
+    showProgress(null);
+    controls.forEach(c => c.disabled = false);
+    $("send").disabled = !model;
+  }
+}
+
+async function listModels(preferred) {
+  status("Reading repository...");
+  repo = await findModels($("url").value, $("token").value.trim());
+  $("model").replaceChildren(...repo.models.map(p => {
+    const size = neededFiles(repo.files, p).reduce((sum, f) => sum + (repo.files.get(f).size || 0), 0);
+    return new Option(`${p} (${(size / 1e6).toFixed(0)} MB)`, p);
+  }));
+  const info = parseLink($("url").value);
+  const pick = [preferred, info.path, "onnx/model_q4.onnx"].find(p => repo.models.includes(p));
+  if (pick) $("model").value = pick;
+  $("picker").hidden = false;
+  status(`Found ${repo.models.length} model file(s).`);
+}
+
+async function downloadAndLoad() {
+  const path = $("model").value, files = new Map();
+  for (const p of neededFiles(repo.files, path))
+    files.set(nameOf(p), await downloadFile(repo, p, $("token").value.trim()));
+  await loadModel(files, nameOf(path), `${repo.owner}/${repo.name}`);
+}
+
+$("connect").onclick = () => busy(() => listModels());
+$("download").onclick = () => busy(downloadAndLoad);
+$("url").oninput = () => { $("picker").hidden = true; };
+$("url").onkeydown = e => { if (e.key === "Enter") $("connect").click(); };
+for (const button of $("presets").children) {
+  button.disabled = true;
+  button.onclick = () => busy(async () => {
+    $("url").value = button.dataset.repo;
+    $("token").value = "";
+    await listModels(button.dataset.file);
+    await downloadAndLoad();
+  });
+}
+
+$("browse").onclick = () => $("files").click();
+$("files").onchange = () => {
+  const count = $("files").files.length;
+  $("chosen").textContent = `${count} file(s) chosen`;
+  $("upload").hidden = !count;
+};
+$("upload").onclick = () => busy(async () => {
+  const files = new Map([...$("files").files].map(f => [f.name, f]));
+  const models = [...files.keys()].filter(n => n.toLowerCase().endsWith(".onnx"));
+  if (!models.length) throw new Error("Choose the model files first, including the .onnx file.");
+  let name = models[0];
+  if (models.length > 1) {
+    name = prompt("Which model?\n" + models.join("\n"), name);
+    if (!models.includes(name)) return;
+  }
+  await loadModel(files, name, "your computer");
+});
+
+$("forget").onclick = () => busy(async () => {
+  try { await caches.delete(CACHE); status("Cached downloads deleted."); }
+  catch { status("This browser keeps no cache for this page."); }
+});
+
+function send() {
+  const text = $("input").value.trim();
+  if (!text || running) return;
+  if (!model) return status("Load a model first: pick one under Quick start.", true);
+  busy(async () => {
+    $("input").value = "";
+    const mine = bubble("user", text), reply = bubble("assistant", "...");
+    const messages = [...history, {role: "user", content: text}];
+    stopped = false;
+    $("send").hidden = true; $("stop").hidden = false;
+    try {
+      await nextFrame();
+      const answer = await generate(messages, Math.max(1, +$("max").value || 256), +$("temp").value,
+        t => { reply.textContent = t.trimStart() || "..."; $("scroll").scrollTop = $("scroll").scrollHeight; });
+      reply.textContent = answer.trim() || (stopped ? "(stopped)" : "(empty reply)");
+      history = [...messages, {role: "assistant", content: answer}];
+    } catch (error) {
+      mine.remove(); reply.remove(); $("input").value = text;
+      throw error;
+    } finally {
+      $("send").hidden = false; $("stop").hidden = true;
+    }
+  });
+}
+
+$("send").onclick = send;
+$("stop").onclick = () => { stopped = true; };
+$("clear").onclick = () => { if (!running) newChat(); };
+$("temp").oninput = () => { $("tempv").textContent = $("temp").value; };
+$("input").onkeydown = e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+};
+for (const button of document.querySelectorAll("#welcome button"))
+  button.onclick = () => { $("input").value = button.textContent; send(); };
+
+try {
+  [ort, {Tokenizer}, {Template}] = await Promise.all([
+    import(ORT_BASE + "ort.webgpu.min.mjs"),
+    import("https://cdn.jsdelivr.net/npm/@huggingface/tokenizers@0.3.0/+esm"),
+    import("https://cdn.jsdelivr.net/npm/@huggingface/jinja@0.5.13/+esm"),
+  ]);
+  ort.env.wasm.wasmPaths = ORT_BASE;
+  $("gpu").checked = Boolean(navigator.gpu && await navigator.gpu.requestAdapter());
+  ort.env.wasm.numThreads = 1;  // threads need server headers a plain file can't set
+  for (const c of [$("connect"), ...$("presets").children]) c.disabled = false;
+  status("No model loaded.");
+} catch (error) {
+  status(`Could not fetch the libraries. Check your internet connection.\n${error.message}`, true);
+}
+</script>
+</body>
+</html>
